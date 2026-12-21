@@ -1,0 +1,26 @@
+{
+  "name": "WirelessCANClient",
+  "version": "0.0.1",
+  "description": "Join a WirelessCAN network from an ESP32: CAN frames over ESP-NOW, as a node, a gateway or a monitor.",
+  "keywords": ["wirelesscan", "esp-now", "can", "dronecan", "punderworks"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PunderWorks/WirelessCANClient.git"
+  },
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "headers": [],
+  "dependencies": [
+    {
+      "name": "PunderCAN",
+      "version": "https://github.com/PunderWorks/PunderCAN.git#v0.8.2"
+    }
+  ],
+  "export": {
+    "include": ["src", "library.json", "LICENSE", "README.md"]
+  },
+  "build": {
+    "srcDir": "src"
+  }
+}
