@@ -3,7 +3,7 @@
 // and counted (SpscRing::push).
 #pragma once
 
-#include "wireless_can/receiver.h"
+#include "wireless_can/received_frame.h"
 #include "wireless_can/spsc_ring.h"
 
 namespace wireless_can {

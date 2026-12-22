@@ -15,6 +15,7 @@ which thread does what, its public API, and what Amidala, its first user, needs 
 | 80 % line-coverage floor on `src/`, checked in CI. | Jessica, 2026-12-21 |
 | One background task in every mode, not only gateway (see [Threads](#threads)). | Library, agreed with Amidala, 2026-12-21 |
 | Settings change through `end()` then `begin()`, not individual setters. | Library, agreed with Amidala, 2026-12-21 |
+| `begin()` returns `BadConfig` for network ID 0 or an all-zero key, since `Config` uses those to mean "unset". The boards refuse them too (WirelessCAN #20). | WirelessCAN, 2026-12-21 |
 
 ## Layers
 
@@ -64,8 +65,8 @@ enum class Mode : uint8_t { Off, Monitor, Node, Gateway };
 
 struct Config {
   Mode mode = Mode::Off;
-  uint32_t networkId = 0;
-  uint8_t key[16] = {0};          // copied; the library never stores or prints it
+  uint32_t networkId = 0;         // 0 is refused (BadConfig)
+  uint8_t key[16] = {0};          // copied; the library never stores or prints it. All zero is refused
   uint8_t channel = 0;            // 0: the channel Wi-Fi is already on (Amidala's soft AP)
 
   // Sent in ANNOUNCE and HELLO.

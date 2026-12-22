@@ -16,8 +16,8 @@ void setUp() {}
 void tearDown() {}
 
 // FRAMES room: v1 (header 16) and v2 (header 20, tag 8).
-static const size_t ROOM_V1 = MAX_PAYLOAD - 16;
-static const size_t ROOM_V2 = MAX_PAYLOAD - 20 - 8;
+// A smaller room than FRAMES_ROOM: v1's, which held one more full frame.
+static const size_t OTHER_ROOM = MAX_PAYLOAD - 16;
 
 static Frame ext(uint32_t id, uint8_t tag) {
   Frame f;
@@ -193,7 +193,7 @@ static size_t take(AirQueue &q, Frame *out) {
 }
 
 static void test_air_queue_waits_for_the_batching_window() {
-  AirQueue q(ROOM_V1, 1000);
+  AirQueue q(FRAMES_ROOM, 1000);
   uint64_t d = 99;
   TEST_ASSERT_FALSE(q.deadline(d));
   TEST_ASSERT_FALSE(q.isDue(0));
@@ -203,7 +203,7 @@ static void test_air_queue_waits_for_the_batching_window() {
   TEST_ASSERT_EQUAL_UINT64(1100, d);
   TEST_ASSERT_FALSE(q.isDue(1099));
   TEST_ASSERT_TRUE(q.isDue(1100));
-  Frame out[AirQueue::maxFramesFor(ROOM_V1)];
+  Frame out[AirQueue::maxFramesFor(FRAMES_ROOM)];
   uint64_t first = 0;
   TEST_ASSERT_EQUAL_UINT(2, q.takePacket(out, first));
   TEST_ASSERT_EQUAL_UINT64(100, first);
@@ -212,8 +212,8 @@ static void test_air_queue_waits_for_the_batching_window() {
 }
 
 static void test_air_queue_an_urgent_frame_is_due_at_once() {
-  AirQueue q(ROOM_V1, 1000);
-  Frame out[AirQueue::maxFramesFor(ROOM_V1)];
+  AirQueue q(FRAMES_ROOM, 1000);
+  Frame out[AirQueue::maxFramesFor(FRAMES_ROOM)];
   q.push(full(24, 1), 0);
   q.push(full(8, 1), 10);
   TEST_ASSERT_TRUE(q.isDue(10));
@@ -234,23 +234,23 @@ static void dueWhenFull(size_t room, size_t fit) {
   TEST_ASSERT_FALSE(q.isDue(0));  // room for one more
   q.push(full(24, fit), 0);
   TEST_ASSERT_TRUE(q.isDue(0));
-  Frame out[AirQueue::maxFramesFor(ROOM_V1)];
+  Frame out[AirQueue::maxFramesFor(FRAMES_ROOM)];
   TEST_ASSERT_EQUAL_UINT(fit, take(q, out));
 }
 
 static void test_air_queue_is_due_when_the_next_frame_would_not_fit() {
-  dueWhenFull(ROOM_V1, 18);
-  dueWhenFull(ROOM_V2, 17);
+  dueWhenFull(FRAMES_ROOM, 17);
+  dueWhenFull(OTHER_ROOM, 18);
 }
 
 static void test_air_queue_packs_short_frames_and_keeps_the_rest() {
-  AirQueue q(ROOM_V1, 0);
+  AirQueue q(FRAMES_ROOM, 0);
   for (uint32_t n = 0; n < 50; n++) {
     q.push(standard(n), 0);
   }
-  Frame out[AirQueue::maxFramesFor(ROOM_V1)];
+  Frame out[AirQueue::maxFramesFor(FRAMES_ROOM)];
   const size_t first = take(q, out);
-  TEST_ASSERT_EQUAL_UINT(AirQueue::maxFramesFor(ROOM_V1), first);
+  TEST_ASSERT_EQUAL_UINT(AirQueue::maxFramesFor(FRAMES_ROOM), first);
   TEST_ASSERT_EQUAL_UINT32(0, out[0].id);
   TEST_ASSERT_EQUAL_UINT(50 - first, q.size());
   take(q, out);
@@ -258,7 +258,7 @@ static void test_air_queue_packs_short_frames_and_keeps_the_rest() {
 }
 
 static void test_air_queue_when_full_drops_the_least_urgent_frame() {
-  AirQueue q(ROOM_V1, 1000);
+  AirQueue q(FRAMES_ROOM, 1000);
   for (uint32_t n = 0; n < AirQueue::CAPACITY; n++) {
     q.push(full(16, n), 0);
   }
@@ -271,7 +271,8 @@ static void test_air_queue_when_full_drops_the_least_urgent_frame() {
   TEST_ASSERT_EQUAL_UINT32(2, q.dropped());
   Frame all[AirQueue::CAPACITY];
   size_t n = 0;
-  for (int i = 0; i < 4; i++) {
+  // 17 full frames a packet: five packets hold all 72.
+  for (int i = 0; i < 5; i++) {
     n += take(q, all + n);
   }
   TEST_ASSERT_EQUAL_UINT(AirQueue::CAPACITY, n);
@@ -282,7 +283,7 @@ static void test_air_queue_when_full_drops_the_least_urgent_frame() {
 }
 
 static void test_air_queue_clear_empties_it() {
-  AirQueue q(ROOM_V1, 1000);
+  AirQueue q(FRAMES_ROOM, 1000);
   q.push(full(8, 1), 0);
   TEST_ASSERT_EQUAL_UINT(1, q.clear());
   uint64_t d;
@@ -290,7 +291,7 @@ static void test_air_queue_clear_empties_it() {
   q.push(full(24, 1), 5);
   TEST_ASSERT_TRUE(q.deadline(d));
   TEST_ASSERT_EQUAL_UINT64(1005, d);
-  Frame out[AirQueue::maxFramesFor(ROOM_V1)];
+  Frame out[AirQueue::maxFramesFor(FRAMES_ROOM)];
   uint64_t first = 7;
   q.clear();
   TEST_ASSERT_EQUAL_UINT(0, q.takePacket(out, first));
