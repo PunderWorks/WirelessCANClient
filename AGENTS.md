@@ -20,8 +20,9 @@ Three modes (WirelessCAN `docs/firmware.md`, "Client library"):
 
 The wire protocol, forwarding rules, loop detection and this library's requirements are in
 [WirelessCAN `docs/firmware.md`](https://github.com/PunderWorks/WirelessCAN/blob/main/docs/firmware.md).
-Read it before changing anything here. Record decisions specific to the library in this repo's
-docs, and add to them rather than re-deciding something already settled.
+Read it before changing anything here. Decisions specific to the library (threading, the public
+API, what Amidala needs) are in [docs/design.md](docs/design.md): add to it rather than
+re-deciding something already settled.
 
 - **The wire protocol is shared with the board firmware** (Rust, in WirelessCAN). Change it only
   in WirelessCAN, with a version bump and updated golden vectors
@@ -38,14 +39,20 @@ docs, and add to them rather than re-deciding something already settled.
   detection and the monitor ring are plain C++14 with no Arduino or ESP-IDF headers, compiled and
   tested natively. The ESP-NOW and TWAI adapters stay thin, with no logic worth testing.
 - **No heap after init.** Storage comes from template sizes or caller-provided buffers.
-- **Pull, not callbacks, for the monitor.** Received frames go into a ring from the Wi-Fi task and
-  the application polls it from its loop.
-- **No WCB on the same device** (Jessica, 2026-12-21). A device on WirelessCAN is assumed not to
-  run WCB, so the ESP32 adapter registers the ESP-NOW receive and send callbacks itself, with no
-  hook into WCBClient and no promiscuous fallback. It still never takes over Wi-Fi setup: the
-  application brings Wi-Fi up (Amidala's soft AP), and ESP-NOW rides its channel.
-- **Never set the MAC.** The library reports the MAC in use (`macInUse()`) for the boards' peer
-  lists. Without WCBClient, which set it from the WCB device ID, that is the factory MAC.
+- **Pull, not callbacks, for the monitor.** Received frames go into a ring that the application
+  polls from its loop.
+- **The application's loop never carries the network.** A background task does the receiving,
+  discovery, HELLOs and forwarding, so a loop that stalls for seconds (Amidala's does) doesn't take
+  the device off the network. See [docs/design.md](docs/design.md).
+- **WCB and WirelessCAN never at once** (Jessica, 2026-12-21, "for now"). On Amidala, turning one
+  on turns the other off. So `begin()` registers the ESP-NOW receive and send callbacks itself,
+  with no hook into WCBClient. WCB may have run earlier in the same boot, so `begin()` assumes
+  nothing about ESP-NOW's state, and `end()` leaves ESP-NOW usable for WCBClient. The library
+  never takes over Wi-Fi setup: the application brings Wi-Fi up (Amidala's soft AP), and ESP-NOW
+  rides its channel.
+- **Never set the MAC.** The library reports the MAC in use, for display only (v2 discovers peers,
+  so nothing is configured by MAC). It may not be the factory MAC: WCBClient sets its own, and may
+  have run earlier in the boot.
 - Prefer small, focused classes and functions with clear responsibilities.
 
 ## Other repos
