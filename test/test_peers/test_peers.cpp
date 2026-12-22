@@ -176,6 +176,12 @@ static void test_ignores_indexes_out_of_range() {
                           kind(t.onPacket(MAX_PEERS, header(1, 1), 0, 0)));
   t.onHello(4, hello(1), 0);
   TEST_ASSERT_EQUAL_UINT(0, t.onlineCount(0));
+  t.onRejected(1);
+  t.onForeign(MAX_PEERS);
+  t.onRejected(0);
+  t.onForeign(0);
+  TEST_ASSERT_EQUAL_UINT32(1, t.at(0).stats.packetsRejected);
+  TEST_ASSERT_EQUAL_UINT32(1, t.at(0).stats.packetsForeign);
 }
 
 static void test_mac_helpers() {

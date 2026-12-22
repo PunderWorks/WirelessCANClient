@@ -36,9 +36,15 @@ enum class PeerListError : uint8_t {
 
 // Counters for one peer since it was configured. They wrap.
 struct PeerStats {
+  // Accepted packets (not duplicates), of any kind.
   uint32_t packetsRx = 0;
+  // Sequence gaps.
   uint32_t packetsLost = 0;
   uint32_t packetsDuplicate = 0;
+  // Ours, but malformed or for another network.
+  uint32_t packetsRejected = 0;
+  // Not ours (no WirelessCAN magic): WCB or other ESP-NOW traffic.
+  uint32_t packetsForeign = 0;
 };
 
 struct Peer {
@@ -87,6 +93,10 @@ public:
   Verdict onPacket(size_t index, const Header &header, int8_t rssiDbm, uint64_t nowUs);
   // Records an accepted HELLO from peer `index`.
   void onHello(size_t index, const Hello &hello, uint64_t nowUs);
+  // Count a packet from peer `index` that was rejected, or wasn't ours.
+  // Ignored for an index out of range.
+  void onRejected(size_t index);
+  void onForeign(size_t index);
 
 private:
   Peer peers_[MAX_PEERS];
