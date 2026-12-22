@@ -60,7 +60,9 @@ public:
 
   // Starts in config.mode; Mode::Off starts nothing and returns None. Wi-Fi
   // must already be started (any mode); the library never changes its mode
-  // or channel. Each begin() is a new boot to the peers. If already running,
+  // or channel. The application may change the mode while it runs (turn a
+  // soft AP on or off): ESP-NOW follows it, as long as the channel stays the
+  // network's. Each begin() is a new boot to the peers. If already running,
   // it ends first. Synchronous: on an error everything it set up is undone,
   // and the state is kFailed.
   Error begin(const Config &config);
@@ -117,6 +119,10 @@ private:
   void teardown();
   void run();
   void wake();
+  // Moves the library's ESP-NOW peers to the interface the current Wi-Fi
+  // mode sends on, if it changed (the application turned its soft AP on or
+  // off).
+  void followWifiMode();
   bool ensurePeer(const uint8_t mac[6]);
   void forgetPeer(const uint8_t mac[6]);
   void sendNextPacket(uint64_t nowUs);
@@ -130,7 +136,8 @@ private:
 
   Mode mode_ = Mode::Off;
   std::atomic<uint8_t> state_{static_cast<uint8_t>(State::kOff)};
-  wifi_interface_t ifidx_ = WIFI_IF_STA;
+  // Written by the task, read by macInUse() from the loop.
+  std::atomic<wifi_interface_t> ifidx_{WIFI_IF_STA};
 
   Engine engine_;
   TwaiWire wire_;

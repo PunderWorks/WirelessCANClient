@@ -28,6 +28,12 @@ constexpr uint32_t kAlertStackBytes = 2048;
 // How long end() waits for each task to exit.
 constexpr TickType_t kExitWait = pdMS_TO_TICKS(1000);
 
+// The interface ESP-NOW sends on in each Wi-Fi mode: STA whenever there is
+// one, since AP_STA's two interfaces share the radio and its channel.
+wifi_interface_t interfaceFor(wifi_mode_t mode) {
+  return mode == WIFI_MODE_AP ? WIFI_IF_AP : WIFI_IF_STA;
+}
+
 uint64_t nowUs() { return static_cast<uint64_t>(esp_timer_get_time()); }
 
 }  // namespace
@@ -67,7 +73,7 @@ Error WirelessCan::start(const Config &c) {
   if (esp_wifi_get_mode(&wifiMode) != ESP_OK || wifiMode == WIFI_MODE_NULL) {
     return Error::NoWiFi;
   }
-  ifidx_ = wifiMode == WIFI_MODE_AP ? WIFI_IF_AP : WIFI_IF_STA;
+  ifidx_.store(interfaceFor(wifiMode));
   if (c.channel != 0) {
     uint8_t primary = 0;
     wifi_second_chan_t second;
@@ -253,6 +259,7 @@ void WirelessCan::run() {
       engine_.onAirPacket(from, p.data, p.len, p.rssi, now);
     }
     engine_.pullOwnFrames(now);
+    followWifiMode();
     if (mode_ == Mode::Gateway) {
       serviceWire(now);
     }
@@ -356,12 +363,30 @@ void WirelessCan::publish(uint64_t now) {
 
 // ---- ESP-NOW peers ------------------------------------------------------------
 
+void WirelessCan::followWifiMode() {
+  wifi_mode_t m;
+  if (esp_wifi_get_mode(&m) != ESP_OK || m == WIFI_MODE_NULL) {
+    return;  // Wi-Fi is down: sends fail and are counted until it's back
+  }
+  const wifi_interface_t ifidx = interfaceFor(m);
+  if (ifidx == ifidx_.load()) {
+    return;
+  }
+  // The application switched the soft AP on or off with nothing else, so the
+  // interface the peers were on is gone: move them all.
+  ifidx_.store(ifidx);
+  for (size_t i = 0; i < addedCount_; i++) {
+    ensurePeer(added_[i]);
+  }
+  ensurePeer(kBroadcast);  // also if WCBClient left it, so it isn't in added_
+}
+
 bool WirelessCan::ensurePeer(const uint8_t mac[6]) {
   if (esp_now_is_peer_exist(mac)) {
     // Left by WCBClient, perhaps on another interface.
     esp_now_peer_info_t p;
-    if (esp_now_get_peer(mac, &p) == ESP_OK && p.ifidx != ifidx_) {
-      p.ifidx = ifidx_;
+    if (esp_now_get_peer(mac, &p) == ESP_OK && p.ifidx != ifidx_.load()) {
+      p.ifidx = ifidx_.load();
       p.channel = 0;
       return esp_now_mod_peer(&p) == ESP_OK;
     }
@@ -374,7 +399,7 @@ bool WirelessCan::ensurePeer(const uint8_t mac[6]) {
   memset(&p, 0, sizeof p);
   memcpy(p.peer_addr, mac, 6);
   p.channel = 0;  // the channel Wi-Fi is on
-  p.ifidx = ifidx_;
+  p.ifidx = ifidx_.load();
   p.encrypt = false;  // every packet carries its own tag
   if (esp_now_add_peer(&p) != ESP_OK) {
     return false;
@@ -446,10 +471,10 @@ bool WirelessCan::stats(Stats &out) const {
 }
 
 void WirelessCan::macInUse(uint8_t out[6]) const {
-  wifi_interface_t ifidx = ifidx_;
+  wifi_interface_t ifidx = ifidx_.load();
   wifi_mode_t m;
   if (mode_ == Mode::Off && esp_wifi_get_mode(&m) == ESP_OK) {
-    ifidx = m == WIFI_MODE_AP ? WIFI_IF_AP : WIFI_IF_STA;
+    ifidx = interfaceFor(m);
   }
   if (esp_wifi_get_mac(ifidx, out) != ESP_OK) {
     memset(out, 0, 6);

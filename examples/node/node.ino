@@ -34,6 +34,10 @@ void setup() {
   Serial.begin(115200);
   WiFi.mode(WIFI_STA);
   WiFi.setChannel(kChannel);
+  // A soft AP (for a web page or firmware updates) can run alongside, and be
+  // turned on and off at any time, if it's on the network's channel:
+  //   WiFi.mode(WIFI_AP_STA);
+  //   WiFi.softAP("periscope", "password", kChannel);
 
   Config config;
   config.mode = Mode::Node;
