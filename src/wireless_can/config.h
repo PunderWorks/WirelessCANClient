@@ -45,7 +45,9 @@ struct Config {
   size_t nodeRxBytes = 0;
 
   // Gateway only. TWAI uses PunderCAN's punderworksTiming() (1 Mbit/s, 80 %
-  // sample point) and accepts every frame.
+  // sample point) and accepts every frame. The driver must be free: end any
+  // Esp32TwaiBus first (begin() returns Error::Twai otherwise). Other modes
+  // never touch TWAI.
   int twaiTxPin = -1;
   int twaiRxPin = -1;
   uint32_t twaiTxQueueLen = 32;
@@ -73,7 +75,9 @@ enum class Error : uint8_t {
   // ESP-NOW wouldn't start, or its callbacks or broadcast peer wouldn't
   // register.
   EspNow,
-  // The TWAI driver wouldn't install or start (gateway).
+  // The TWAI driver wouldn't install or start (gateway). TWAI has one
+  // driver: if something else holds it (an Esp32TwaiBus, say), begin()
+  // returns this, so end that first.
   Twai,
   // The task, its queue or its signals couldn't be created.
   Task,
