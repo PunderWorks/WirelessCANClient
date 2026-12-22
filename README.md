@@ -19,9 +19,9 @@ It owns the ESP32's ESP-NOW callbacks, so it doesn't run alongside
 
 **Not usable yet.** The portable core has wire protocol v2's codec (a shared key and a SipHash-2-4
 tag on every packet, checked byte for byte against WirelessCAN's golden packets), sequence
-tracking, the peer table that discovery fills, a lock-free ring of received frames, and the
-gateway's queues and loop detection. Discovery and forwarding, then the ESP32 adapters, come
-next. The design is in WirelessCAN's
+tracking, discovery, the gateway's forwarding rules and loop detection (checked by a simulated
+network ported from the board firmware), and a lock-free ring of received frames. The ESP32
+adapters come next. The design is in WirelessCAN's
 [docs/firmware.md](https://github.com/PunderWorks/WirelessCAN/blob/main/docs/firmware.md)
 ("Wire protocol" and "Client library").
 
