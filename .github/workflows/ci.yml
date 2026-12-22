@@ -96,12 +96,62 @@ jobs:
           path: coverage/
           retention-days: 30
 
+  # ── ESP32 compile check ───────────────────────────────────────────────────
+  # Builds examples/monitor_core for the ESP32-S3 (Amidala) and ESP32-C3 (the
+  # boards' chip, single-core RISC-V), to catch code that only compiles
+  # natively. The platform is pinned by exact release URL, as PunderCAN's is.
+  # The framework's own headers warn under -Wextra, so not -Werror: fail on
+  # any compiler warning from outside the platform's packages.
+  esp32:
+    name: ESP32 Build (${{ matrix.board }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [esp32-s3-devkitc-1, esp32-c3-devkitm-1]
+    env:
+      PLATFORM: https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+          key: ${{ runner.os }}-pio-esp32-55.03.39-${{ matrix.board }}
+
+      - name: Install PlatformIO Core
+        run: pip install --upgrade platformio
+
+      - name: Build examples/monitor_core
+        run: |
+          pio ci examples/monitor_core --lib . --board "${{ matrix.board }}" \
+            -O "platform=$PLATFORM" -O "framework=arduino" -O "build_flags=-Wall -Wextra" \
+            2>&1 | tee build.log
+          exit "${PIPESTATUS[0]}"
+
+      # Compiler warnings only (file:line:col: warning:), so git's notes while
+      # fetching dependencies don't count.
+      - name: Fail on WirelessCANClient warnings
+        run: |
+          if grep -E "^[^ ]+:[0-9]+:[0-9]+: warning:" build.log | grep -vE "/\.platformio/packages/"; then
+            echo "::error::WirelessCANClient or the example compiles with warnings."
+            exit 1
+          fi
+
   # ── The only required check on main ───────────────────────────────────────
   # Add every new job to `needs`, or it won't block merges.
   ci-result:
     name: CI Result
     if: always()
-    needs: [test, coverage]
+    needs: [test, coverage, esp32]
     runs-on: ubuntu-latest
 
     steps:
