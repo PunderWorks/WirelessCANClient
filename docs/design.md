@@ -13,8 +13,8 @@ which thread does what, its public API, and what Amidala, its first user, needs 
 | Amidala is the body gateway, so gateway mode is needed from the start. Forwarding runs in its own FreeRTOS task, independent of Amidala's loop. | Jessica, 2026-12-21 |
 | WCB and WirelessCAN never run at once on one device, "for now". The library registers the ESP-NOW callbacks itself. | Jessica, 2026-12-21 |
 | 80 % line-coverage floor on `src/`, checked in CI. | Jessica, 2026-12-21 |
-| One background task in every mode, not only gateway (see [Threads](#threads)). | Library, 2026-12-21; Amidala to review |
-| Settings change through `end()` then `begin()`, not individual setters. | Library, 2026-12-21; Amidala to review |
+| One background task in every mode, not only gateway (see [Threads](#threads)). | Library, agreed with Amidala, 2026-12-21 |
+| Settings change through `end()` then `begin()`, not individual setters. | Library, agreed with Amidala, 2026-12-21 |
 
 ## Layers
 
@@ -78,8 +78,10 @@ struct Config {
   void *nodeRxStorage = nullptr;  // frames for the application's node (Node and Gateway)
   size_t nodeRxBytes = 0;
 
-  // Gateway only.
+  // Gateway only. TWAI uses PunderCAN's punderworksTiming() (1 Mbit/s, 80 % sample point) and
+  // accepts every frame; 11-bit frames are dropped in software for the node, not filtered.
   int twaiTxPin = -1, twaiRxPin = -1;
+  uint32_t twaiTxQueueLen = 32, twaiRxQueueLen = 64;  // as Esp32TwaiConfig
   uint32_t batchUs = 1000;
 
   // The task.
@@ -94,8 +96,9 @@ class WirelessCan : public punder_can::CanBus {
 public:
   enum class State : uint8_t { kOff, kRunning, kRecovering, kFailed };  // as Esp32TwaiBus
 
-  // After WiFi.softAP() (or any Wi-Fi start). Synchronous: on an error, everything it set up
-  // is undone before it returns, so the application can fall back to Esp32TwaiBus.
+  // Wi-Fi must already be started, in any mode (see "What begin() expects"). Synchronous: on an
+  // error, everything it set up is undone before it returns, so the application can fall back
+  // to Esp32TwaiBus.
   Error begin(const Config &config);
   // Synchronous and idempotent: stops the task and waits for it to exit, uninstalls TWAI,
   // unregisters the ESP-NOW callbacks and peers, and leaves ESP-NOW usable for WCBClient.
@@ -113,7 +116,9 @@ public:
 
   // Monitor ring: every frame received over the air, oldest first.
   size_t readMonitor(ReceivedFrame *out, size_t max);
-  // Totals, per-peer link stats, and ring and queue overflow counters.
+  // Totals, per-peer link stats, ring and queue overflow counters (the node receive ring's
+  // included), and in gateway mode the wire's punder_can::BusStats, the same counters as
+  // Esp32TwaiBus::stats().
   bool stats(Stats &out) const;
   // The Wi-Fi station MAC in use, for display.
   void macInUse(uint8_t out[6]) const;
@@ -122,13 +127,28 @@ public:
 }  // namespace wireless_can
 ```
 
+### What `begin()` expects
+
+- **Wi-Fi is started, in any mode** (`WIFI_AP`, `WIFI_STA` or `WIFI_AP_STA`), and stays up until
+  after `end()`. The library never changes the Wi-Fi mode or channel; ESP-NOW rides the channel
+  Wi-Fi is on. If Wi-Fi isn't started, `begin()` returns `Error::NoWiFi` and changes nothing.
+- On Amidala, `setup()` starts its soft AP before anything else uses the radio. When its Wi-Fi
+  setting is off, Amidala starts STA-only Wi-Fi on the configured channel itself before calling
+  `begin()`, as WCBClient does.
+- WCB isn't running. It may have run earlier in the boot, so `begin()` re-registers its callbacks
+  and reads the MAC actually in use.
+- `Mode::Off` means "don't start"; an application's own enable switch maps onto it, with off meaning
+  `end()`.
+
+### Changing settings
+
 To change any setting live, the application calls `end()`, then `begin()` with the new config.
 That takes a few milliseconds, never swaps settings under a running task, and uses the same path as
 switching between WirelessCAN and plain TWAI or WCB.
 
 ## What Amidala needs
 
-Agreed with the Amidala firmware session, 2026-12-21.
+Agreed with the Amidala firmware session, 2026-12-21, which reviewed the API above.
 
 - **A drop-in for `Esp32TwaiBus`.** Amidala's node takes a `punder_can::CanBus*`, and a mode switch
   is `node.stop()`, the old bus's `end()`, the new bus's `begin()`, then `node.start(id, &bus)`.
@@ -136,8 +156,9 @@ Agreed with the Amidala firmware session, 2026-12-21.
     setting changes.
   - TWAI has one driver, so only one of the two buses holds it at a time.
 - **Same TWAI setup** as `Esp32TwaiBus`: 1 Mbit/s and PunderWorks' 80 % sample point
-  (`punderworksTiming()`). The same states, kOff, kRunning, kRecovering and kFailed, for its
-  Network page.
+  (`punderworksTiming()`), accept-all, and the same queue lengths (32 transmit, 64 receive) as
+  defaults. The same states, kOff, kRunning, kRecovering and kFailed, and the same
+  `punder_can::BusStats` counters, so its Network page works unchanged in gateway mode.
 - **DroneCAN frames only to the node.** Amidala's node gets 29-bit frames only, as with
   `Esp32TwaiBus`. Standard-ID frames are still forwarded over the air and shown in the monitor ring.
 - **The task.**
@@ -147,6 +168,7 @@ Agreed with the Amidala firmware session, 2026-12-21.
     Amidala.
 - **The node's receive ring** survives a 100 ms loop stall on a busy bus. Amidala reads at most 32
   frames per loop pass and plans 1024 frames in PSRAM. Overflow is counted, not silent.
+- **Wi-Fi:** see [What `begin()` expects](#what-begin-expects).
 - **Settings Amidala keeps:** enable, mode (off/monitor/gateway), network ID, and the key. The key
   is write-only in its UI and left out of backups. All apply live. The library persists nothing.
 - **Builds:** for the ESP32-S3 and natively. Amidala wraps all CAN code in `#if AMIDALA_HAS_CAN`.
