@@ -56,6 +56,11 @@ int Frame::dronecanPriority() const {
   return extended ? static_cast<int>((id >> 24) & 0x1F) : -1;
 }
 
+uint64_t Frame::arbitrationKey() const {
+  const uint64_t id29 = extended ? id : static_cast<uint64_t>(id) << 18;
+  return (id29 << 2) | (static_cast<uint64_t>(extended) << 1) | static_cast<uint64_t>(remote);
+}
+
 bool operator==(const Frame &a, const Frame &b) {
   return a.id == b.id && a.extended == b.extended && a.remote == b.remote && a.dlc == b.dlc &&
          memcmp(a.data, b.data, MAX_DATA) == 0;
