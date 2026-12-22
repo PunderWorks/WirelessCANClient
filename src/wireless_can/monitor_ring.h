@@ -17,6 +17,15 @@
 
 namespace wireless_can {
 
+// Atomics on the ESP32s: the ESP32-C3 (RV32IMC) has no atomic
+// instructions, and ESP-IDF builds the ESP32-S3 with
+// -mdisable-hardware-atomics. On both, ESP-IDF implements std::atomic in
+// software, each operation inside a critical section a few cycles long
+// (interrupts off, and a cross-core spinlock on the S3), so ATOMIC_*_LOCK_FREE
+// is 1, not 2. That still never makes the Wi-Fi task wait on the loop: the
+// section is never held across this library's code, only around one load,
+// store or exchange. Nothing here relies on hardware atomics.
+
 class MonitorRing {
 public:
   struct Slot {
