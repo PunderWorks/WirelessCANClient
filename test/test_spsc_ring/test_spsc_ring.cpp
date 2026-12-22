@@ -32,7 +32,7 @@ static ReceivedFrame entry(uint32_t i) {
   ReceivedFrame e;
   e.rxUs = i;
   e.senderTimeUs = ~i;
-  e.seq = static_cast<uint16_t>(i);
+  e.seq = i;
   e.frame.id = i & MAX_EXTENDED_ID;
   e.frame.extended = true;
   e.frame.dlc = 8;

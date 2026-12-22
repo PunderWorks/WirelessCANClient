@@ -24,12 +24,14 @@ ERRORS = {
     "too_long": "TooLong",
     "unsupported_version": "UnsupportedVersion",
     "unknown_kind": "UnknownKind",
+    "other_network": "OtherNetwork",
+    "bad_tag": "BadTag",
     "no_frames": "NoFrames",
     "truncated": "Truncated",
     "bad_record": "BadRecord",
     "unknown_role": "UnknownRole",
 }
-KINDS = {"frames": "Frames", "hello": "Hello"}
+KINDS = {"frames": "Frames", "hello": "Hello", "announce": "Announce"}
 ROLES = {"gateway": "Gateway", "air_node": "AirNode", "monitor": "Monitor"}
 
 
@@ -58,6 +60,19 @@ def render(doc):
         "",
         f"constexpr unsigned PROTOCOL_VERSION = {doc['protocol_version']};",
         "",
+        "// Every packet is decoded as this receiver.",
+        f"constexpr uint32_t RECEIVER_NETWORK_ID = 0x{doc['receiver']['network_id']:08x};",
+        f"constexpr uint32_t RECEIVER_BOOT_ID = 0x{doc['receiver']['boot_id']:08x};",
+        f"static const uint8_t RECEIVER_KEY[16] = {c_bytes(bytes.fromhex(doc['receiver']['key']))};",
+        "",
+        "// SipHash-2-4 under SIPHASH_KEY, from the SipHash paper.",
+        f"static const uint8_t SIPHASH_KEY[16] = {c_bytes(bytes.fromhex(doc['siphash']['key']))};",
+        "struct SipHashVector {",
+        "  const uint8_t *message;",
+        "  size_t len;",
+        "  uint64_t tag;  // the result, read little-endian from the JSON's bytes",
+        "};",
+        "",
         "struct Frame {",
         "  uint32_t id;",
         "  bool extended;",
@@ -76,9 +91,24 @@ def render(doc):
         "  const Frame *frames;",
         "  size_t frameCount;",
         "  wireless_can::Hello hello;",
+        "  wireless_can::Announce announce;",
+        "  // What a valid packet is sealed for.",
+        "  uint32_t binding;",
         "};",
         "",
     ]
+    vectors = doc["siphash"]["vectors"]
+    for i, v in enumerate(vectors):
+        out.append(f"static const uint8_t kSipMessage{i}[] = {c_bytes(bytes.fromhex(v['message']))};")
+    out.append("static const SipHashVector kSipHashVectors[] = {")
+    for i, v in enumerate(vectors):
+        tag = int.from_bytes(bytes.fromhex(v["tag"]), "little")
+        out.append(f"    {{kSipMessage{i}, {len(v['message']) // 2}, 0x{tag:016x}ULL}},")
+    out.append("};")
+    out.append(
+        "constexpr size_t kSipHashVectorCount = sizeof kSipHashVectors / sizeof kSipHashVectors[0];"
+    )
+    out.append("")
     rows = []
     for i, p in enumerate(doc["packets"]):
         data = bytes.fromhex(p["hex"])
@@ -103,7 +133,7 @@ def render(doc):
             h = p["header"]
             header = (
                 f"{{wireless_can::Kind::{KINDS[h['kind']]}, 0x{h['network_id']:08x}, "
-                f"0x{h['boot_id']:04x}, 0x{h['seq']:04x}, 0x{h['time_us']:08x}}}"
+                f"0x{h['boot_id']:08x}, 0x{h['seq']:08x}, 0x{h['time_us']:08x}}}"
             )
         else:
             header = "{}"
@@ -115,10 +145,15 @@ def render(doc):
             )
         else:
             hello = "{}"
+        if "announce" in p:
+            a = p["announce"]
+            announce = f"{{wireless_can::Role::{ROLES[a['role']]}, {a['node_id']}}}"
+        else:
+            announce = "{}"
         rows.append(
             f"    {{{c_str(p['name'])}, kBytes{i}, {len(data)}, "
             f"wireless_can::DecodeError::{error},\n     {header},\n"
-            f"     {frames}, {count}, {hello}}},"
+            f"     {frames}, {count}, {hello}, {announce}, 0x{p.get('binding', 0):08x}}},"
         )
     out.append("static const Packet kPackets[] = {")
     out.extend(rows)

@@ -17,11 +17,11 @@ It owns the ESP32's ESP-NOW callbacks, so it doesn't run alongside
 
 ## Status
 
-**Not usable yet.** The portable core has the wire protocol codec (checked byte for byte against
-WirelessCAN's golden packets), sequence tracking, the peer table, and monitor mode's logic: the
-receive pipeline, a lock-free ring of received frames, link statistics and HELLOs. Node and gateway
-logic and the ESP32 adapters come next. Wire protocol v2 (a shared key and a SipHash-2-4 tag on
-every packet) replaces v1 before the first release; SipHash-2-4 is in. The design is in WirelessCAN's
+**Not usable yet.** The portable core has wire protocol v2's codec (a shared key and a SipHash-2-4
+tag on every packet, checked byte for byte against WirelessCAN's golden packets), sequence
+tracking, the peer table that discovery fills, a lock-free ring of received frames, and the
+gateway's queues and loop detection. Discovery and forwarding, then the ESP32 adapters, come
+next. The design is in WirelessCAN's
 [docs/firmware.md](https://github.com/PunderWorks/WirelessCAN/blob/main/docs/firmware.md)
 ("Wire protocol" and "Client library").
 
