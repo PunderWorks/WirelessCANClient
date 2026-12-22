@@ -40,8 +40,12 @@ docs, and add to them rather than re-deciding something already settled.
 - **No heap after init.** Storage comes from template sizes or caller-provided buffers.
 - **Pull, not callbacks, for the monitor.** Received frames go into a ring from the Wi-Fi task and
   the application polls it from its loop.
-- **Coexist with WCB.** Amidala runs WCBClient on the same radio and channel; never take over
-  Wi-Fi setup or the ESP-NOW receive callback in a way that breaks it.
+- **No WCB on the same device** (Jessica, 2026-12-21). A device on WirelessCAN is assumed not to
+  run WCB, so the ESP32 adapter registers the ESP-NOW receive and send callbacks itself, with no
+  hook into WCBClient and no promiscuous fallback. It still never takes over Wi-Fi setup: the
+  application brings Wi-Fi up (Amidala's soft AP), and ESP-NOW rides its channel.
+- **Never set the MAC.** The library reports the MAC in use (`macInUse()`) for the boards' peer
+  lists. Without WCBClient, which set it from the WCB device ID, that is the factory MAC.
 - Prefer small, focused classes and functions with clear responsibilities.
 
 ## Other repos
