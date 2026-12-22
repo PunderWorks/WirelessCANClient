@@ -16,6 +16,7 @@ which thread does what, its public API, and what Amidala, its first user, needs 
 | One background task in every mode, not only gateway (see [Threads](#threads)). | Library, agreed with Amidala, 2026-12-21 |
 | Settings change through `end()` then `begin()`, not individual setters. | Library, agreed with Amidala, 2026-12-21 |
 | `begin()` returns `BadConfig` for network ID 0 or an all-zero key, since `Config` uses those to mean "unset". The boards refuse them too (WirelessCAN #20). | WirelessCAN, 2026-12-21 |
+| Air nodes must coexist with the device's own soft AP, which the periscope turns on and off at runtime for firmware updates. The library follows Wi-Fi mode changes while running. | Jessica, 2026-12-22 |
 
 ## Layers
 
@@ -125,6 +126,17 @@ public:
 - **Wi-Fi is started, in any mode** (`WIFI_AP`, `WIFI_STA` or `WIFI_AP_STA`), and stays up until
   after `end()`. The library never changes the Wi-Fi mode or channel; ESP-NOW rides the channel
   Wi-Fi is on. If Wi-Fi isn't started, `begin()` returns `Error::NoWiFi` and changes nothing.
+- **The application may change the Wi-Fi mode while the library runs.** For example, the periscope
+  turns its soft AP on (`WIFI_AP_STA`) for a firmware update and off again (`WIFI_STA`). ESP-NOW
+  sends on the STA interface whenever there is one, and on the AP interface in `WIFI_AP`. The task
+  checks the mode on every pass and moves its peers when the interface changes, so going to or
+  from AP-only works too.
+- **The channel must stay the network's.** A soft AP has to be started on the network's channel
+  (the periscope uses its mesh channel). An STA that joins a router moves the radio to the router's
+  channel, which takes the device off the network: the same limit as WCB.
+- **Modem sleep is the application's call.** It only applies while the STA is joined to a router.
+  A device that does that should set `WIFI_PS_NONE`, as WCBClient does, or it misses packets and its
+  peers see it drop offline. The library leaves power save alone.
 - On Amidala, `setup()` starts its soft AP before anything else uses the radio. When its Wi-Fi
   setting is off, Amidala starts STA-only Wi-Fi on the configured channel itself before calling
   `begin()`, as WCBClient does.

@@ -55,6 +55,10 @@ other member, but forwards nothing. Its frames reach every gateway, which puts t
 every other air node directly. It hears every bus once. It suits small boards that hang off the
 droid with no wire to a bus, such as lights or a periscope.
 
+The device can keep its own soft AP (for a web page or firmware updates), and turn it on and off
+while the library runs. Start the AP on the network's channel: ESP-NOW and the AP share the radio,
+so they share a channel.
+
 ## Development
 
 ```
