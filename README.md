@@ -61,6 +61,9 @@ scripts/coverage.sh   # the same, with a coverage report in coverage/ (needs gco
 protocol changes there, copy the new file over it and run `python3 scripts/make_golden_header.py`
 to regenerate `test/test_protocol/golden_packets.h`. Don't edit the header by hand.
 
+What changed in each release is in [CHANGELOG.md](CHANGELOG.md). A version bump brings its
+entry (CI checks), and `python3 -m unittest scripts/test_changelog.py` tests the checker.
+
 See [AGENTS.md](AGENTS.md) for the rules.
 
 ## License

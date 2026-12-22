@@ -83,6 +83,33 @@ pio test -e native
 passes only if every other job succeeded or was skipped. Add any new job to its `needs` list, or
 that job won't block merges. Pin PlatformIO platforms by exact release URL, as PunderCAN does.
 
+## Releases
+
+**Every release has an entry in `CHANGELOG.md`, and that entry is its release notes**: the
+GitHub release page shows it. This follows Amidala's scheme (its `scripts/changelog.py`), with the
+version taken from `"version"` in `library.json`.
+
+CI's `Changelog` job runs on every PR and fails if `library.json` names a version with no dated
+entry (`python3 scripts/changelog.py check`). So a version bump brings its entry in the same PR.
+Every entry is a release: there's no `## Unreleased` section (the check refuses one), so the
+changelog only ever lists what shipped. Whoever bumps the version writes the entry from the PRs
+since the last release (`git log --oneline vX.Y.Z..HEAD`). Lead with what a user must do (a
+changed API, a new PunderCAN pin, a protocol change), then what's new, then fixes.
+
+To cut a release:
+1. Open a PR that bumps `"version"` in `library.json` and adds the entry, newest first, in the
+   form `## [X.Y.Z](https://github.com/PunderWorks/WirelessCANClient/releases/tag/vX.Y.Z) - YYYY-MM-DD`.
+   Use `###` headings inside it (Changed, Added, Fixed, Notes, ...), and give PR numbers.
+2. Once it lands, tag that commit and publish the release, with the notes taken from the
+   changelog:
+   ```
+   git tag -a vX.Y.Z -m "WirelessCANClient X.Y.Z" && git push <remote> vX.Y.Z
+   gh release create vX.Y.Z --repo PunderWorks/WirelessCANClient --verify-tag --title vX.Y.Z --notes-file <(python3 scripts/changelog.py notes X.Y.Z)
+   ```
+   Applications pin the tag (`...WirelessCANClient.git#vX.Y.Z`).
+3. If you fix a typo in a published release's notes, fix it in `CHANGELOG.md` too, and
+   `gh release edit vX.Y.Z --notes-file ...`, so the two agree.
+
 ## Git workflow
 
 **All changes go through pull requests — never push directly to `main`.** History is linear:
