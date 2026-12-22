@@ -29,10 +29,14 @@ which thread does what, its public API, and what Amidala, its first user, needs 
     to a `StationListener` as `ReceivedFrame`s. Monitor mode (role Monitor, listener = the monitor
     ring) and node mode (role AirNode, listener = the node's receive ring) use it alone.
   - `Gateway`: a `Station` with the gateway role, plus the wire queue, split horizon and loop
-    detection. Frames for the device's own node go to a `NodeSink`.
+    detection. A `GatewaySink` sees every frame from the air (for the monitor) and the ones
+    accepted for the wire (for the device's own node).
+- **Engine** (`engine.h`): the task's logic in any mode, still portable. It holds a `Station` or
+  a `Gateway`, routes frames to the monitor ring and the node's rings, and snapshots stats.
 - **ESP32 adapter** (`src/wireless_can/esp32/`, compiled only for the chip): ESP-NOW, TWAI, the
-  task, and the public `WirelessCan` class. Thin, with no logic worth testing. It reuses PunderCAN's
-  `punderworksTiming()` for TWAI.
+  task, and the public `WirelessCan` class. Thin: it moves packets and frames between the
+  hardware and the Engine. It reuses PunderCAN's `punderworksTiming()` and `BusMonitor` for
+  TWAI.
 
 ## Threads
 
@@ -63,77 +67,58 @@ instructions), ESP-IDF implements `std::atomic` in software, each operation insi
 section a few cycles long. That's still fine: no context ever waits on another's work, only on a
 single load, store or exchange.
 
-## Public API (draft)
+## Public API
+
+The headers are the reference: [`config.h`](../src/wireless_can/config.h) (`Mode`, `Config`,
+`Error`, `NodeRing`), [`esp32/wireless_can.h`](../src/wireless_can/esp32/wireless_can.h)
+(`WirelessCan`, `Stats`) and [`received_frame.h`](../src/wireless_can/received_frame.h). In short:
 
 ```cpp
 namespace wireless_can {
 
 enum class Mode : uint8_t { Off, Monitor, Node, Gateway };
-
-struct Config {
-  Mode mode = Mode::Off;
-  uint32_t networkId = 0;         // 0 is refused (BadConfig)
-  uint8_t key[16] = {0};          // copied; the library never stores or prints it. All zero is refused
-  uint8_t channel = 0;            // 0: the channel Wi-Fi is already on (Amidala's soft AP)
-
-  // Sent in ANNOUNCE and HELLO.
-  uint8_t nodeId = 0;             // 0 for a monitor without a DroneCAN node
-  uint8_t swMajor = 0, swMinor = 0;
-
-  // Caller storage, any memory the task may write (PSRAM is fine; never touched from an ISR).
-  void *monitorStorage = nullptr; // MonitorRing::bytesFor(n); null: no monitor ring
-  size_t monitorBytes = 0;
-  void *nodeRxStorage = nullptr;  // frames for the application's node (Node and Gateway)
-  size_t nodeRxBytes = 0;
-
-  // Gateway only. TWAI uses PunderCAN's punderworksTiming() (1 Mbit/s, 80 % sample point) and
-  // accepts every frame; 11-bit frames are dropped in software for the node, not filtered.
-  int twaiTxPin = -1, twaiRxPin = -1;
-  uint32_t twaiTxQueueLen = 32, twaiRxQueueLen = 64;  // as Esp32TwaiConfig
-  uint32_t batchUs = 1000;
-
-  // The task.
-  int taskCore = 0;
-  unsigned taskPriority = 4;      // above Amidala's audio (3), below Wi-Fi
-  uint32_t taskStackBytes = 0;    // 0: the measured default (to be measured on an S3)
-};
-
 enum class Error : uint8_t { None, BadConfig, NoWiFi, EspNow, Twai, Task };
 
 class WirelessCan : public punder_can::CanBus {
 public:
   enum class State : uint8_t { kOff, kRunning, kRecovering, kFailed };  // as Esp32TwaiBus
 
-  // Wi-Fi must already be started, in any mode (see "What begin() expects"). Synchronous: on an
-  // error, everything it set up is undone before it returns, so the application can fall back
-  // to Esp32TwaiBus.
-  Error begin(const Config &config);
-  // Synchronous and idempotent: stops the task and waits for it to exit, uninstalls TWAI,
-  // unregisters the ESP-NOW callbacks and peers, and leaves ESP-NOW usable for WCBClient.
-  // Harmless twice or before begin().
-  void end();
-
-  // punder_can::CanBus. Node: to the air. Gateway: to the wire and the air. Never echoed back.
-  bool send(const CanardCANFrame &frame) override;
-  // The next DroneCAN (29-bit) frame for the application's node, without waiting: from the air,
-  // and in gateway mode from the wire too. Standard-ID frames are forwarded but not delivered here.
-  bool receive(CanardCANFrame *frame);
-
+  Error begin(const Config &config);  // synchronous; a failure undoes everything (kFailed)
+  void end();                         // synchronous, idempotent
+  bool send(const CanardCANFrame &frame) override;  // node: air; gateway: wire and air
+  bool receive(CanardCANFrame *frame);              // DroneCAN (29-bit data) frames only
   State state() const;
   Mode mode() const;
-
-  // Monitor ring: every frame received over the air, oldest first.
   size_t readMonitor(ReceivedFrame *out, size_t max);
-  // Totals, per-peer link stats, ring and queue overflow counters (the node receive ring's
-  // included), and in gateway mode the wire's punder_can::BusStats, the same counters as
-  // Esp32TwaiBus::stats().
   bool stats(Stats &out) const;
-  // The Wi-Fi station MAC in use, for display.
   void macInUse(uint8_t out[6]) const;
 };
 
 }  // namespace wireless_can
 ```
+
+- **`Config`**: mode, network ID and key (0 and all zero are refused), channel (0 = whatever
+  Wi-Fi is on; anything else must match it), node ID (0 or 1–127), software version, and caller
+  storage for the monitor ring (`MonitorRing::bytesFor(n)`) and the node's receive ring
+  (`NodeRing::bytesFor(n)`). Gateway mode adds the TWAI pins and queue lengths (32 and 64 by
+  default, as `Esp32TwaiConfig`) and the batching window. The task takes a core, priority and
+  stack size (core 0, priority 4, 6144 bytes by default).
+- **`Stats`**: the air side's counters, the gateway's forwarding counters (`wireTxDropped`,
+  `loopSuspect`), up to six peers with role, node ID, RSSI, online state and per-peer counts, ring
+  and queue overflows, the wire's `punder_can::BusStats` (gateway), and `taskStackFreeMin`, the
+  least free stack the task has had.
+- **The task** sleeps on a FreeRTOS notification. ESP-NOW's callbacks, `send()`, and a small
+  TWAI-alert task (gateway only) wake it, and so does its own next deadline (batching, the HELLO
+  round).
+- **ESP-NOW peers**: the broadcast peer is registered at `begin()`. Each peer is registered at
+  its first unicast, removed when discovery replaces it, and all the library's peers are removed
+  at `end()`.
+- **The wire** (gateway): a thin TWAI wrapper (`esp32/twai_wire.h`) that carries standard and
+  extended frames, because the gateway forwards both. It has Esp32TwaiBus's timing, filter,
+  `BusStats` and bus-off handling, through PunderCAN's `BusMonitor`. One frame at a time is in the
+  controller, so the wire queue's priority order holds.
+- **The default stack** is a margin, not a measurement yet. The first hardware run reads
+  `taskStackFreeMin` on an S3 and sets the default from it.
 
 ### What `begin()` expects
 

@@ -103,7 +103,7 @@ struct Remote {
 };
 
 static void rx(Gateway &g, const Mac &from, const Bytes &p, uint64_t now, int8_t rssi = -50,
-               NodeSink *node = nullptr) {
+               GatewaySink *node = nullptr) {
   g.onAirPacket(from, p.data(), p.size(), rssi, now, node);
 }
 
@@ -533,9 +533,17 @@ static void test_counts_unacknowledged_sends_and_full_queues() {
   TEST_ASSERT_EQUAL_UINT32(80 - 72, g.stats().air.airQueueDropped);
 }
 
-struct Collect : NodeSink {
+struct Collect : GatewaySink {
   std::vector<ReceivedFrame> seen;
+  std::vector<ReceivedFrame> all;
+  void onAirFrame(const ReceivedFrame &rf) override { all.push_back(rf); }
   void onNodeFrame(const ReceivedFrame &rf) override { seen.push_back(rf); }
+};
+
+// A sink that keeps only node frames, as the default onAirFrame does nothing.
+struct NodeOnly : GatewaySink {
+  size_t count = 0;
+  void onNodeFrame(const ReceivedFrame &) override { count++; }
 };
 
 static void test_hands_accepted_air_frames_to_the_node() {
@@ -562,6 +570,9 @@ static void test_hands_accepted_air_frames_to_the_node() {
   rx(g, PEER, r.frames({ext(24, 9)}), 1013, -61, &node);
   TEST_ASSERT_EQUAL_UINT(2, node.seen.size());
   TEST_ASSERT_EQUAL_UINT32(1, g.stats().loopSuspect);
+  // The monitor's view has it, though: every frame of an accepted packet.
+  TEST_ASSERT_EQUAL_UINT(3, node.all.size());
+  TEST_ASSERT_TRUE(node.all[2].frame == ext(24, 9));
   // A frame it puts on the wire is an echo when the wire gives it back.
   rx(g, PEER, r.frames({ext(24, 3)}), 1014, -61, &node);
   TEST_ASSERT_EQUAL_UINT(3, node.seen.size());
@@ -574,6 +585,9 @@ static void test_hands_accepted_air_frames_to_the_node() {
   rx(g, PEER, r.frames({ext(24, 4)}), 1017);
   TEST_ASSERT_EQUAL_UINT(3, node.seen.size());
   assertNextWire(g, 1018, ext(24, 4));
+  NodeOnly quiet;
+  rx(g, PEER, r.frames({ext(24, 5)}), 1019, -61, &quiet);
+  TEST_ASSERT_EQUAL_UINT(1, quiet.count);
 }
 
 static void test_a_peer_is_missing_after_the_grace_period_unless_its_a_monitor() {

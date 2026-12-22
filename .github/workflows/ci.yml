@@ -97,9 +97,9 @@ jobs:
           retention-days: 30
 
   # ── ESP32 compile check ───────────────────────────────────────────────────
-  # Builds examples/monitor_core for the ESP32-S3 (Amidala) and ESP32-C3 (the
-  # boards' chip, single-core RISC-V), to catch code that only compiles
-  # natively. The platform is pinned by exact release URL, as PunderCAN's is.
+  # Builds every example (and so the ESP32 adapter in src/wireless_can/esp32/,
+  # which only compiles for the chip) for the ESP32-S3 (Amidala) and ESP32-C3
+  # (the boards' chip, single-core RISC-V). The platform is pinned by exact release URL, as PunderCAN's is.
   # The framework's own headers warn under -Wextra, so not -Werror: fail on
   # any compiler warning from outside the platform's packages.
   esp32:
@@ -130,19 +130,23 @@ jobs:
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio
 
-      - name: Build examples/monitor_core
+      - name: Build the examples
         run: |
-          pio ci examples/monitor_core --lib . --board "${{ matrix.board }}" \
-            -O "platform=$PLATFORM" -O "framework=arduino" -O "build_flags=-Wall -Wextra" \
-            2>&1 | tee build.log
-          exit "${PIPESTATUS[0]}"
+          set -o pipefail
+          for ex in examples/*/; do
+            echo "::group::$ex"
+            pio ci "$ex" --lib . --board "${{ matrix.board }}" \
+              -O "platform=$PLATFORM" -O "framework=arduino" -O "build_flags=-Wall -Wextra" \
+              2>&1 | tee -a build.log
+            echo "::endgroup::"
+          done
 
       # Compiler warnings only (file:line:col: warning:), so git's notes while
       # fetching dependencies don't count.
       - name: Fail on WirelessCANClient warnings
         run: |
           if grep -E "^[^ ]+:[0-9]+:[0-9]+: warning:" build.log | grep -vE "/\.platformio/packages/"; then
-            echo "::error::WirelessCANClient or the example compiles with warnings."
+            echo "::error::WirelessCANClient or an example compiles with warnings."
             exit 1
           fi
 
