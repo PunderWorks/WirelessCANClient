@@ -12,8 +12,8 @@ without CAN hardware:
 - **Gateway**: bridge the ESP32's own CAN bus (TWAI) to the air, as a WirelessCAN board does.
 - **Monitor**: receive every frame on the network, with link statistics, for logging.
 
-It coexists with [WCBClient](https://github.com/greghulette/WCBClient) on the same radio and
-channel.
+It owns the ESP32's ESP-NOW callbacks, so it doesn't run alongside
+[WCBClient](https://github.com/greghulette/WCBClient) on the same device. It never sets the MAC.
 
 ## Status
 
