@@ -17,8 +17,9 @@ channel.
 
 ## Status
 
-**Not usable yet.** This is the skeleton: library manifest, the protocol constants, native tests
-and CI. The design is in WirelessCAN's
+**Not usable yet.** The portable core has started: the wire protocol codec (checked byte for byte
+against WirelessCAN's golden packets), per-sender sequence tracking and the peer table. Monitor
+mode, node and gateway logic and the ESP32 adapters come next. The design is in WirelessCAN's
 [docs/firmware.md](https://github.com/PunderWorks/WirelessCAN/blob/main/docs/firmware.md)
 ("Wire protocol" and "Client library").
 
@@ -27,6 +28,10 @@ and CI. The design is in WirelessCAN's
 ```
 pio test -e native    # unit tests, no hardware
 ```
+
+`test/vectors/packets.json` is a copy of WirelessCAN's `protocol/vectors/packets.json`. When the
+protocol changes there, copy the new file over it and run `python3 scripts/make_golden_header.py`
+to regenerate `test/test_protocol/golden_packets.h`. Don't edit the header by hand.
 
 See [AGENTS.md](AGENTS.md) for the rules.
 

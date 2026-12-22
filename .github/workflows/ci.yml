@@ -28,6 +28,11 @@ jobs:
           key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
           restore-keys: ${{ runner.os }}-pio-native-
 
+      # test/test_protocol/golden_packets.h is generated from
+      # test/vectors/packets.json (WirelessCAN's golden packets).
+      - name: Check the golden packets header is up to date
+        run: python3 scripts/make_golden_header.py --check
+
       - name: Install PlatformIO Core
         run: pip install --upgrade platformio
 
