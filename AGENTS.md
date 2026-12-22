@@ -100,6 +100,7 @@ To cut a release:
 1. Open a PR that bumps `"version"` in `library.json` and adds the entry, newest first, in the
    form `## [X.Y.Z](https://github.com/PunderWorks/WirelessCANClient/releases/tag/vX.Y.Z) - YYYY-MM-DD`.
    Use `###` headings inside it (Changed, Added, Fixed, Notes, ...), and give PR numbers.
+   Write each paragraph or bullet on one line: the release page turns a line break into a break.
 2. Once it lands, tag that commit and publish the release, with the notes taken from the
    changelog:
    ```
