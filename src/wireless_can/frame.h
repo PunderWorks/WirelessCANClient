@@ -41,6 +41,10 @@ struct Frame {
   // The DroneCAN priority (ID bits 24 to 28, lower is more urgent) of an
   // extended frame, or -1 for a standard frame, which isn't DroneCAN.
   int dronecanPriority() const;
+  // Orders frames as CAN arbitration would: the lower key wins the bus. A
+  // standard frame beats an extended frame with the same 11-bit base ID;
+  // data beats remote with the same ID.
+  uint64_t arbitrationKey() const;
 };
 
 bool operator==(const Frame &a, const Frame &b);
