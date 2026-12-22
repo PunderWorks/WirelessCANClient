@@ -10,8 +10,7 @@ a version with no dated entry here. Every entry is a release: there's no
 
 ## [0.1.0](https://github.com/PunderWorks/WirelessCANClient/releases/tag/v0.1.0) - 2026-12-21
 
-The first release. Everything is in, but it hasn't been run on hardware yet, so
-expect fixes in 0.1.x after the first bench run.
+The first release. Everything is in, but it hasn't been run on hardware yet, so expect fixes in 0.1.x after the first bench run.
 
 ### Added
 - **Three ways to join a WirelessCAN network from an ESP32**, through one `WirelessCan` class and its `Config`:
