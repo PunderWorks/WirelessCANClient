@@ -14,7 +14,7 @@
   "dependencies": [
     {
       "name": "PunderCAN",
-      "version": "https://github.com/PunderWorks/PunderCAN.git#v0.8.2"
+      "version": "https://github.com/PunderWorks/PunderCAN.git#v0.11.0"
     }
   ],
   "export": {
