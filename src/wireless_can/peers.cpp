@@ -103,4 +103,16 @@ void PeerTable::onHello(size_t index, const Hello &hello, uint64_t nowUs) {
   p.lastHelloUs_ = nowUs;
 }
 
+void PeerTable::onRejected(size_t index) {
+  if (index < count_) {
+    peers_[index].stats.packetsRejected++;
+  }
+}
+
+void PeerTable::onForeign(size_t index) {
+  if (index < count_) {
+    peers_[index].stats.packetsForeign++;
+  }
+}
+
 }  // namespace wireless_can
