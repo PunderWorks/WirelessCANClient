@@ -65,9 +65,10 @@ pio test -e native
 - The native env builds with AddressSanitizer and UndefinedBehaviorSanitizer
   (`scripts/native_sanitizers.py`). Set `WCAN_NO_SANITIZERS=1` to build without them.
 - Every bug fix gets a regression test that would have caught it.
-- A coverage floor comes with the first real logic (PunderCAN uses 80 % of `src/`, with
-  `scripts/coverage.sh`). Thresholds catch regressions and are not targets; setting or lowering
-  one is Jessica's call.
+- Coverage floor: 80 % of `src/` lines (Jessica, 2026-12-21), checked by CI's Coverage job with
+  `scripts/coverage.sh --fail-under 80` (needs `pip install gcovr`). The ESP32 adapters in
+  `src/wireless_can/esp32/` are left out, since they don't build natively. The floor catches
+  regressions and is not a target; lowering it or growing the exclusions is Jessica's call.
 
 ## CI
 

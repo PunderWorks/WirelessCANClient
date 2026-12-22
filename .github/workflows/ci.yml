@@ -51,12 +51,57 @@ jobs:
         if: failure()
         run: cat sanitizer-logs/* 2>/dev/null || echo "No sanitizer reports."
 
+  # ── Coverage floor: 80 % of src/ lines ────────────────────────────────────
+  # A regression check, not a target: changing the floor is Jessica's call.
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+          key: ${{ runner.os }}-pio-native-${{ hashFiles('platformio.ini') }}
+          restore-keys: ${{ runner.os }}-pio-native-
+
+      - name: Install PlatformIO Core and gcovr
+        run: pip install --upgrade platformio gcovr
+
+      - name: Run unit tests with coverage
+        env:
+          ASAN_OPTIONS: log_path=${{ github.workspace }}/sanitizer-logs/asan
+          UBSAN_OPTIONS: print_stacktrace=1:log_path=${{ github.workspace }}/sanitizer-logs/ubsan
+        run: |
+          mkdir -p sanitizer-logs
+          scripts/coverage.sh --fail-under 80
+
+      - name: Print sanitizer reports
+        if: failure()
+        run: cat sanitizer-logs/* 2>/dev/null || echo "No sanitizer reports."
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 30
+
   # ── The only required check on main ───────────────────────────────────────
   # Add every new job to `needs`, or it won't block merges.
   ci-result:
     name: CI Result
     if: always()
-    needs: [test]
+    needs: [test, coverage]
     runs-on: ubuntu-latest
 
     steps:

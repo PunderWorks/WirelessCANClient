@@ -27,6 +27,7 @@ mode, node and gateway logic and the ESP32 adapters come next. The design is in 
 
 ```
 pio test -e native    # unit tests, no hardware
+scripts/coverage.sh   # the same, with a coverage report in coverage/ (needs gcovr)
 ```
 
 `test/vectors/packets.json` is a copy of WirelessCAN's `protocol/vectors/packets.json`. When the
