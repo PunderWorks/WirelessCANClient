@@ -48,7 +48,12 @@ wcan.begin(config);
 ```
 
 In node and gateway modes, `WirelessCan` is a `punder_can::CanBus`, so a PunderCAN node runs on it
-as it would on `Esp32TwaiBus`. See [examples/](examples/) for a monitor and a gateway.
+as it would on `Esp32TwaiBus`. See [examples/](examples/) for a node, a monitor and a gateway.
+
+A node needs only the radio: no CAN transceiver and no TWAI pins. It sends and receives like any
+other member, but forwards nothing. Its frames reach every gateway, which puts them on its bus, and
+every other air node directly. It hears every bus once. It suits small boards that hang off the
+droid with no wire to a bus, such as lights or a periscope.
 
 ## Development
 
