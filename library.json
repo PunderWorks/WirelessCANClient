@@ -1,6 +1,6 @@
 {
   "name": "WirelessCANClient",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Join a WirelessCAN network from an ESP32: CAN frames over ESP-NOW, as a node, a gateway or a monitor.",
   "keywords": ["wirelesscan", "esp-now", "can", "dronecan", "punderworks"],
   "repository": {

@@ -8,6 +8,18 @@ a version with no dated entry here. Every entry is a release: there's no
 "Unreleased" section, and the PR that bumps the version writes its entry. See
 "Releases" in `AGENTS.md`.
 
+## [0.2.0](https://github.com/PunderWorks/WirelessCANClient/releases/tag/v0.2.0) - 2026-12-22
+
+No API changes: update the tag in `lib_deps` to `#v0.2.0`. Still not run on hardware.
+
+### Added
+- **Your soft AP can come and go while the library runs.** Turn it on (`WIFI_AP_STA`) for a web page or a firmware update and off again (`WIFI_STA`), or switch to and from `WIFI_AP`: ESP-NOW follows the mode. Start the AP on the network's channel, since the two share the radio. Joining a router moves the radio to the router's channel and takes the device off the network. (#18)
+- **`examples/node`**: a PunderCAN node over the air with no CAN hardware, for boards like lights or a periscope. CI now builds node mode for the S3 and C3. (#18)
+- **Air nodes in the simulated network tests.** Gateways find them by role and node ID. Their frames reach every bus and every other air node exactly once. They hear every bus once, and two of them talk with no gateway. (#18)
+
+### Fixed
+- **ESP-NOW no longer stops sending if the Wi-Fi mode changes after `begin()`.** It used to pick its interface once at `begin()`, so switching to or from AP-only left it on an interface that no longer existed. (#18)
+
 ## [0.1.0](https://github.com/PunderWorks/WirelessCANClient/releases/tag/v0.1.0) - 2026-12-21
 
 The first release. Everything is in, but it hasn't been run on hardware yet, so expect fixes in 0.1.x after the first bench run.

@@ -29,7 +29,7 @@ and C3, but nobody has run it on a bench yet. The protocol is specified in Wirel
 ## Use
 
 Add it to `lib_deps` with a tag, for example
-`https://github.com/PunderWorks/WirelessCANClient.git#v0.1.0`. Start Wi-Fi first (any mode):
+`https://github.com/PunderWorks/WirelessCANClient.git#v0.2.0`. Start Wi-Fi first (any mode):
 ESP-NOW rides its channel, and the library never changes the channel. Then:
 
 ```cpp
