@@ -1,6 +1,9 @@
 // A simulated droid: several gateways, each on its own wire, joined by a
 // lossy air. Checks discovery and the forwarding rules end to end. A port of
-// WirelessCAN's src/core/tests/network.rs.
+// WirelessCAN's src/core/tests/network.rs, plus air nodes: devices with no
+// wire, as in the library's node mode (an ESP32 running RGB lights or a
+// periscope, say).
+#include <stdint.h>
 #include <string.h>
 #include <unity.h>
 
@@ -56,10 +59,31 @@ static Frame frame(uint32_t n) {
 typedef std::vector<uint8_t> Bytes;
 typedef std::vector<Frame> Frames;
 
+static const size_t NO_WIRE = SIZE_MAX;
+
+// What the library's node mode runs: a Station with the air node role and no
+// wire. It keeps every frame it receives, as the node's receive ring does.
+struct AirNode final : StationListener {
+  Frames got;
+  Station station;
+
+  AirNode(const StationConfig &c, uint64_t now) : station(asAirNode(c), now, this) {}
+  void onAirFrame(const ReceivedFrame &rf) override { got.push_back(rf.frame); }
+
+  static StationConfig asAirNode(StationConfig c) {
+    c.role = Role::AirNode;
+    return c;
+  }
+};
+
+// A gateway on a wire, or an air node (wire == NO_WIRE).
 struct Board {
   Mac mac;
   size_t wire;
   std::unique_ptr<Gateway> gateway;
+  std::unique_ptr<AirNode> node;
+
+  Station &air() { return gateway ? gateway->air() : node->station; }
 };
 
 // A packet that crossed the air: from board, to board, payload.
@@ -118,7 +142,18 @@ struct Sim {
     }
   }
 
+  // An air node joins the network: no wire, just the air.
+  void addAirNode(const StationConfig &c) {
+    Board b;
+    b.mac = mac(boards.size());
+    b.wire = NO_WIRE;
+    b.node.reset(new AirNode(c, now));
+    boards.push_back(std::move(b));
+  }
+
   Gateway &g(size_t i) { return *boards[i].gateway; }
+  AirNode &n(size_t i) { return *boards[i].node; }
+  Station &air(size_t i) { return boards[i].air(); }
 
   // Board `i` restarts with a new boot ID.
   void reboot(size_t i, uint32_t bootId) {
@@ -127,8 +162,16 @@ struct Sim {
 
   // Delivers a payload as if board `from` had sent it to board `to` now.
   void inject(size_t from, size_t to, const Bytes &payload) {
-    g(to).onAirPacket(boards[from].mac, payload.data(), payload.size(), -55, now);
+    const Mac &m = boards[from].mac;
+    if (boards[to].gateway) {
+      g(to).onAirPacket(m, payload.data(), payload.size(), -55, now);
+    } else {
+      n(to).station.onAirPacket(m, payload.data(), payload.size(), -55, now);
+    }
   }
+
+  // Air node `i`'s own node sends `frame`: it goes to the air only.
+  void nodeSends(size_t i, const Frame &f) { n(i).station.queueForAir(f, now); }
 
   // A node on `wire` sends `frame`: every gateway on that wire hears it.
   void send(size_t wire, const Frame &f) {
@@ -145,7 +188,7 @@ struct Sim {
     for (size_t i = 0; i < boards.size(); i++) {
       uint8_t buf[MAX_PAYLOAD];
       Outgoing out;
-      while (g(i).air().pollAir(now, buf, out)) {
+      while (air(i).pollAir(now, buf, out)) {
         const Bytes payload(buf, buf + out.len);
         if (out.broadcast) {
           for (size_t j = 0; j < boards.size(); j++) {
@@ -172,7 +215,7 @@ struct Sim {
     }
     for (size_t i = 0; i < boards.size(); i++) {
       Frame f;
-      while (g(i).nextWireFrame(now, f)) {
+      while (boards[i].gateway && g(i).nextWireFrame(now, f)) {
         const size_t wire = boards[i].wire;
         wires[wire].push_back(f);
         // Every other controller on the wire hears it; the sender doesn't.
@@ -210,8 +253,8 @@ struct Sim {
   }
 
   GatewayStats stats(size_t board) { return g(board).stats(); }
-  size_t peerCount(size_t board) { return g(board).air().peers().count(); }
-  size_t onlineCount(size_t board) { return g(board).air().peers().onlineCount(now); }
+  size_t peerCount(size_t board) { return air(board).peers().count(); }
+  size_t onlineCount(size_t board) { return air(board).peers().onlineCount(now); }
 };
 
 static bool sameFrames(const Frames &want, const Frames &got) {
@@ -403,6 +446,97 @@ static void test_lost_packets_are_counted_per_peer() {
   TEST_ASSERT_EQUAL_UINT32(2, body->stats.packetsLost);
 }
 
+static StationConfig airNodeConfig(size_t i, uint32_t bootId) {
+  return config(i, NET, KEY, bootId);  // AirNode sets the role
+}
+
+static void test_air_nodes_are_found_by_role_and_node_id() {
+  // Body and dome gateways, and two air nodes (RGB lights, periscope).
+  Sim sim({0, 1});
+  sim.addAirNode(airNodeConfig(2, 0x202));
+  sim.addAirNode(airNodeConfig(3, 0x203));
+  sim.settle();
+  for (size_t b = 0; b < 4; b++) {
+    TEST_ASSERT_EQUAL_UINT(3, sim.onlineCount(b));
+  }
+  for (size_t b = 0; b < 2; b++) {
+    const PeerTable &t = sim.g(b).air().peers();
+    for (size_t node = 2; node < 4; node++) {
+      const Peer *p = t.get(static_cast<size_t>(t.find(mac(node))));
+      TEST_ASSERT_NOT_NULL(p);
+      TEST_ASSERT_TRUE(p->hasRole);
+      TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(Role::AirNode), static_cast<uint8_t>(p->role));
+      TEST_ASSERT_EQUAL_UINT8(40 + node, p->nodeId);
+    }
+  }
+  // Nothing says they're missing, so a gateway doesn't think its air is down.
+  sim.runFor(4000000);
+  for (size_t b = 0; b < 4; b++) {
+    TEST_ASSERT_FALSE(sim.air(b).peerMissing(sim.now, 0));
+  }
+}
+
+static void test_an_air_nodes_frames_reach_every_wire_and_node_once() {
+  Sim sim({0, 1});
+  sim.addAirNode(airNodeConfig(2, 0x202));
+  sim.addAirNode(airNodeConfig(3, 0x203));
+  sim.settle();
+  const Frames sent = range(0, 5);
+  for (const Frame &f : sent) {
+    sim.nodeSends(2, f);
+  }
+  sim.runFor(20000);
+  ASSERT_FRAMES(sent, sim.wires[0]);
+  ASSERT_FRAMES(sent, sim.wires[1]);
+  ASSERT_FRAMES(sent, sim.n(3).got);  // straight from the other node, not via a gateway
+  TEST_ASSERT_TRUE(sim.n(2).got.empty());  // nothing of its own comes back
+  TEST_ASSERT_EQUAL_UINT32(5, sim.air(2).stats().framesToAir);
+  for (size_t b = 0; b < 2; b++) {
+    TEST_ASSERT_EQUAL_UINT32(0, sim.stats(b).loopSuspect);
+    TEST_ASSERT_EQUAL_UINT32(0, sim.stats(b).air.framesToAir);  // split horizon
+  }
+}
+
+static void test_an_air_node_hears_every_wire_once() {
+  Sim sim({0, 1});
+  sim.addAirNode(airNodeConfig(2, 0x202));
+  sim.settle();
+  const Frames fromBody = range(0, 5);
+  const Frames fromDome = range(100, 105);
+  for (uint32_t i = 0; i < 5; i++) {
+    sim.send(0, fromBody[i]);
+    sim.send(1, fromDome[i]);
+  }
+  sim.runFor(20000);
+  // Each frame once, from the gateway on its own wire: the other gateway
+  // doesn't send it back to the air.
+  TEST_ASSERT_EQUAL_UINT(10, sim.n(2).got.size());
+  ASSERT_FRAMES(fromBody, only(sim.n(2).got, fromBody));
+  ASSERT_FRAMES(fromDome, only(sim.n(2).got, fromDome));
+  ASSERT_FRAMES(fromBody, only(sim.wires[1], fromBody));
+  ASSERT_FRAMES(fromDome, only(sim.wires[0], fromDome));
+}
+
+static void test_air_nodes_talk_with_no_gateway() {
+  Sim sim(std::vector<size_t>{});
+  sim.addAirNode(airNodeConfig(0, 0x200));
+  sim.addAirNode(airNodeConfig(1, 0x201));
+  sim.settle();
+  sim.nodeSends(0, frame(1));
+  sim.nodeSends(1, frame(2));
+  sim.runFor(2000);
+  ASSERT_FRAMES(Frames{frame(2)}, sim.n(0).got);
+  ASSERT_FRAMES(Frames{frame(1)}, sim.n(1).got);
+}
+
+static void test_an_air_node_with_no_peer_online_counts_what_it_drops() {
+  Sim sim(std::vector<size_t>{});
+  sim.addAirNode(airNodeConfig(0, 0x200));
+  sim.nodeSends(0, frame(1));
+  sim.runFor(2000);
+  TEST_ASSERT_EQUAL_UINT32(1, sim.air(0).stats().framesNoPeer);
+}
+
 static void test_a_second_gateway_on_one_wire_is_caught_and_does_not_loop() {
   // Boards 1 and 2 are both on wire 1: a wiring fault. Both get the body's
   // frame in the same step; whichever puts it on the wire first, the other
@@ -485,5 +619,10 @@ int main() {
   RUN_TEST(test_a_wire_with_two_gateways_still_sends_each_frame_once);
   RUN_TEST(test_another_droids_network_is_ignored);
   RUN_TEST(test_the_link_survives_a_peer_restarting);
+  RUN_TEST(test_air_nodes_are_found_by_role_and_node_id);
+  RUN_TEST(test_an_air_nodes_frames_reach_every_wire_and_node_once);
+  RUN_TEST(test_an_air_node_hears_every_wire_once);
+  RUN_TEST(test_air_nodes_talk_with_no_gateway);
+  RUN_TEST(test_an_air_node_with_no_peer_online_counts_what_it_drops);
   return UNITY_END();
 }
