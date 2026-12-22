@@ -20,9 +20,16 @@ which thread does what, its public API, and what Amidala, its first user, needs 
 ## Layers
 
 - **Portable core** (`src/wireless_can/*.{h,cpp}`): codec, SipHash, peers and sequence tracking,
-  the receive pipeline, HELLO/ANNOUNCE timing, the forwarding queues and loop detection, and the
-  monitor ring. Plain C++14 with no Arduino or ESP-IDF headers, tested natively under
-  AddressSanitizer and UndefinedBehaviorSanitizer.
+  the forwarding queues and loop detection, and the monitor ring. Plain C++14 with no Arduino or
+  ESP-IDF headers, tested natively under AddressSanitizer and UndefinedBehaviorSanitizer. Two
+  classes compose them, ported from WirelessCAN's `gateway.rs` and checked by a port of its
+  simulated network test:
+  - `Station`: the air side in any role. It verifies and decodes packets, runs discovery, sends
+    ANNOUNCE and HELLO, batches frames and seals a copy for each online peer. Accepted frames go
+    to a `StationListener` as `ReceivedFrame`s. Monitor mode (role Monitor, listener = the monitor
+    ring) and node mode (role AirNode, listener = the node's receive ring) use it alone.
+  - `Gateway`: a `Station` with the gateway role, plus the wire queue, split horizon and loop
+    detection. Frames for the device's own node go to a `NodeSink`.
 - **ESP32 adapter** (`src/wireless_can/esp32/`, compiled only for the chip): ESP-NOW, TWAI, the
   task, and the public `WirelessCan` class. Thin, with no logic worth testing. It reuses PunderCAN's
   `punderworksTiming()` for TWAI.
