@@ -26,13 +26,16 @@ void Gateway::sendOwn(const Frame &frame, uint64_t nowUs) {
 }
 
 void Gateway::onAirPacket(const Mac &mac, const uint8_t *payload, size_t len, int8_t rssiDbm,
-                          uint64_t nowUs, NodeSink *node) {
-  node_ = node;
+                          uint64_t nowUs, GatewaySink *sink) {
+  sink_ = sink;
   station_.onAirPacket(mac, payload, len, rssiDbm, nowUs);
-  node_ = nullptr;
+  sink_ = nullptr;
 }
 
 void Gateway::onAirFrame(const ReceivedFrame &rf) {
+  if (sink_ != nullptr) {
+    sink_->onAirFrame(rf);
+  }
   const PeerFilter other = PeerFilter::except(rf.peerIndex);
   if (sentToAir_.take(rf.frame, rf.rxUs, PeerFilter::any()) ||
       putOnWire_.take(rf.frame, rf.rxUs, other) || wire_.hasFromAir(rf.frame, other)) {
@@ -40,8 +43,8 @@ void Gateway::onAirFrame(const ReceivedFrame &rf) {
     return;
   }
   wire_.push(rf.frame, Origin::air(rf.peerIndex));
-  if (node_ != nullptr) {
-    node_->onNodeFrame(rf);
+  if (sink_ != nullptr) {
+    sink_->onNodeFrame(rf);
   }
 }
 

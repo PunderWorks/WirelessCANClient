@@ -17,13 +17,38 @@ It owns the ESP32's ESP-NOW callbacks, so it doesn't run alongside
 
 ## Status
 
-**Not usable yet.** The portable core has wire protocol v2's codec (a shared key and a SipHash-2-4
-tag on every packet, checked byte for byte against WirelessCAN's golden packets), sequence
-tracking, discovery, the gateway's forwarding rules and loop detection (checked by a simulated
-network ported from the board firmware), and a lock-free ring of received frames. The ESP32
-adapters come next. The design is in WirelessCAN's
+**Complete, but not yet run on hardware.** Everything is in: wire protocol v2 (a shared key and a
+SipHash-2-4 tag on every packet, checked byte for byte against WirelessCAN's golden packets),
+discovery, the gateway's forwarding rules and loop detection (checked by a simulated network
+ported from the board firmware), and the ESP32 adapter. The adapter compiles for the ESP32-S3
+and C3, but nobody has run it on a bench yet. The protocol is specified in WirelessCAN's
 [docs/firmware.md](https://github.com/PunderWorks/WirelessCAN/blob/main/docs/firmware.md)
-("Wire protocol" and "Client library").
+("Wire protocol" and "Client library"), and this library's design is in
+[docs/design.md](docs/design.md).
+
+## Use
+
+Add it to `lib_deps` with a tag, for example
+`https://github.com/PunderWorks/WirelessCANClient.git#v0.1.0`. Start Wi-Fi first (any mode):
+ESP-NOW rides its channel, and the library never changes the channel. Then:
+
+```cpp
+#include <wireless_can/esp32/wireless_can.h>
+
+static wireless_can::WirelessCan wcan;
+static uint8_t monitorStorage[wireless_can::MonitorRing::bytesFor(256)];
+
+wireless_can::Config config;
+config.mode = wireless_can::Mode::Monitor;  // or Node, or Gateway (with TWAI pins)
+config.networkId = 0x5EED0001;              // the same on every member, never 0
+memcpy(config.key, key, 16);                // the network's 128-bit key, never all zero
+config.monitorStorage = monitorStorage;
+config.monitorBytes = sizeof monitorStorage;
+wcan.begin(config);
+```
+
+In node and gateway modes, `WirelessCan` is a `punder_can::CanBus`, so a PunderCAN node runs on it
+as it would on `Esp32TwaiBus`. See [examples/](examples/) for a monitor and a gateway.
 
 ## Development
 

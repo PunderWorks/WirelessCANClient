@@ -38,15 +38,18 @@ struct GatewayStats {
   uint32_t loopSuspect = 0;
 };
 
-// Receives the frames from the air that the gateway accepts for the wire:
-// the device's own node, which TWAI can't show the frames this gateway
-// transmits.
-class NodeSink {
+// Told about the frames of each accepted FRAMES packet, during
+// Gateway::onAirPacket().
+class GatewaySink {
 public:
+  // Every frame, echoes included: what a monitor shows.
+  virtual void onAirFrame(const ReceivedFrame &rf) { (void)rf; }
+  // A frame accepted for the wire, for the device's own node, which TWAI
+  // can't show the frames this gateway transmits.
   virtual void onNodeFrame(const ReceivedFrame &rf) = 0;
 
 protected:
-  ~NodeSink() = default;
+  ~GatewaySink() = default;
 };
 
 class Gateway final : private StationListener {
@@ -63,9 +66,9 @@ public:
   // it goes to the wire and the air.
   void sendOwn(const Frame &frame, uint64_t nowUs);
   // An ESP-NOW payload received from `mac`. Accepted frames are queued for
-  // the wire and, if `node` isn't null, handed to it.
+  // the wire. If `sink` isn't null, it is told about them (GatewaySink).
   void onAirPacket(const Mac &mac, const uint8_t *payload, size_t len, int8_t rssiDbm,
-                   uint64_t nowUs, NodeSink *node = nullptr);
+                   uint64_t nowUs, GatewaySink *sink = nullptr);
   // The next frame to put on the local bus; false if none. Call when the
   // TWAI can take one (keep at most one in its transmit buffer, so priority
   // order holds).
@@ -91,8 +94,8 @@ private:
   History putOnWire_;
   // Frames sent to the air.
   History sentToAir_;
-  // The node to hand accepted frames to during onAirPacket().
-  NodeSink *node_ = nullptr;
+  // The sink for the packet onAirPacket() is handling.
+  GatewaySink *sink_ = nullptr;
   uint32_t loopSuspect_ = 0;
 };
 
